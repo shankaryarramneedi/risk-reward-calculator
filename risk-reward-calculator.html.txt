@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Risk-Reward Calculator</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa7c0;--accent:#06b6d4;--success:#10b981}
+    body{font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:linear-gradient(180deg,#071029 0%, #041226 100%);color:#e6eef8;padding:24px}
+    .container{max-width:980px;margin:0 auto}
+    h1{font-size:20px;margin:0 0 12px}
+    .card{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);padding:18px;border-radius:12px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+    input[type="number"]{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;color:#042;cursor:pointer;font-weight:600}
+    table{width:100%;border-collapse:collapse;margin-top:16px}
+    th,td{padding:10px;border-bottom:1px dashed rgba(255,255,255,0.03);text-align:left}
+    th{color:var(--muted);font-size:13px}
+    .muted{color:var(--muted);font-size:13px}
+    .positive{color:var(--success);font-weight:700}
+    .danger{color:#fb7185;font-weight:700}
+    .row-actions{display:flex;gap:8px}
+    .small{font-size:12px;padding:6px 8px;border-radius:8px}
+    .export{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+    .footer{margin-top:12px;color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Risk‑Reward Calculator (Static HTML + JavaScript)</h1>
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label>Buy / Entry Price</label>
+          <input id="buyPrice" type="number" step="0.01" value="53" />
+        </div>
+        <div>
+          <label>Stop Loss Price</label>
+          <input id="stopLoss" type="number" step="0.01" value="51" />
+        </div>
+        <div>
+          <label>Quantity (shares)</label>
+          <input id="quantity" type="number" step="1" value="100" />
+        </div>
+        <div>
+          <label>Target 1</label>
+          <input id="t1" type="number" step="0.01" value="59" />
+        </div>
+        <div>
+          <label>Target 2</label>
+          <input id="t2" type="number" step="0.01" value="70" />
+        </div>
+        <div>
+          <label>Target 3 (optional)</label>
+          <input id="t3" type="number" step="0.01" placeholder="" />
+        </div>
+        <div>
+          <label>Target 4 (optional)</label>
+          <input id="t4" type="number" step="0.01" placeholder="" />
+        </div>
+        <div>
+          <label>Target 5 (optional)</label>
+          <input id="t5" type="number" step="0.01" placeholder="" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <button id="calcBtn">Calculate</button>
+        <button id="resetBtn" class="export small">Reset</button>
+        <button id="exportBtn" class="export small">Export CSV</button>
+        <div style="margin-left:auto" class="muted">Results update live — or press Calculate</div>
+      </div>
+
+      <div id="results" style="margin-top:18px">
+        <!-- results table injected here -->
+      </div>
+
+      <div class="footer">Tip: Leave unused targets blank. You can copy the HTML to a .html file and open it in your browser.</div>
+    </div>
+  </div>
+
+  <script>
+    const fields = ['buyPrice','stopLoss','quantity','t1','t2','t3','t4','t5']
+    const el = id => document.getElementById(id)
+
+    function readInputs(){
+      const buy = parseFloat(el('buyPrice').value) || 0
+      const sl = parseFloat(el('stopLoss').value) || 0
+      const qty = parseInt(el('quantity').value) || 0
+      const targets = [el('t1').value, el('t2').value, el('t3').value, el('t4').value, el('t5').value]
+        .map(v => v === '' ? null : parseFloat(v))
+      return {buy, sl, qty, targets}
+    }
+
+    function format(n){
+      if (n === null || isNaN(n)) return '-'
+      return Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+    }
+
+    function calculate(){
+      const {buy, sl, qty, targets} = readInputs()
+      const results = {riskPerShare: null, totalRisk: null, rows: []}
+      const out = []
+
+      if (buy <= 0 || sl <= 0 || qty <= 0) {
+        renderMessage('Please enter positive Buy, Stop Loss and Quantity values.', true)
+        return
+      }
+
+      const riskPerShare = buy - sl
+      const totalRisk = riskPerShare * qty
+      results.riskPerShare = riskPerShare
+      results.totalRisk = totalRisk
+
+      const validTargets = targets.map(t => (t === null || isNaN(t)) ? null : t)
+
+      for (let i=0;i<validTargets.length;i++){
+        const t = validTargets[i]
+        if (t === null) continue
+        const rewardPerShare = t - buy
+        const rewardTotal = rewardPerShare * qty
+        const rrr = riskPerShare === 0 ? null : (rewardPerShare / riskPerShare)
+        results.rows.push({target: t, rewardPerShare, rewardTotal, rrr})
+      }
+
+      renderResults(results, {buy, sl, qty})
+    }
+
+    function renderMessage(msg, isError){
+      const container = el('results')
+      container.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03);">${msg}</div>`
+    }
+
+    function renderResults(results, meta){
+      const container = el('results')
+      const {buy, sl, qty} = meta
+      const riskPerShare = results.riskPerShare
+      const totalRisk = results.totalRisk
+
+      let html = `
+        <table>
+          <thead>
+            <tr>
+              <th>Buy</th>
+              <th>Stop Loss</th>
+              <th>Risk / share</th>
+              <th>Quantity</th>
+              <th>Total Risk</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>${format(buy)}</td>
+              <td>${format(sl)}</td>
+              <td class="${riskPerShare>0? 'danger' : 'muted'}">${format(riskPerShare)}</td>
+              <td>${qty}</td>
+              <td>${format(totalRisk)}</td>
+            </tr>
+          </tbody>
+        </table>
+      `
+
+      if (results.rows.length === 0) {
+        html += `<div style="margin-top:12px" class="muted">No targets entered. Add target prices to see rewards and RRR.</div>`
+      } else {
+        html += `
+          <table>
+            <thead>
+              <tr>
+                <th>Target</th>
+                <th>Reward / share</th>
+                <th>Reward (total)</th>
+                <th>Risk : Reward (RRR)</th>
+              </tr>
+            </thead>
+            <tbody>
+        `
+        results.rows.forEach(r => {
+          const rrrText = (r.rrr === null || isNaN(r.rrr)) ? '-' : (Math.round(r.rrr*100)/100) + ' : 1'
+          const rewardClass = r.rewardPerShare > 0 ? 'positive' : 'danger'
+          html += `
+            <tr>
+              <td>${format(r.target)}</td>
+              <td class="${rewardClass}">${format(r.rewardPerShare)}</td>
+              <td class="positive">${format(r.rewardTotal)}</td>
+              <td>${rrrText}</td>
+            </tr>
+          `
+        })
+        html += `</tbody></table>`
+      }
+
+      container.innerHTML = html
+    }
+
+    function buildCSV(){
+      const {buy, sl, qty, targets} = readInputs()
+      const riskPerShare = buy - sl
+      const totalRisk = riskPerShare * qty
+      const rows = []
+      rows.push(['Buy','StopLoss','RiskPerShare','Quantity','TotalRisk'].join(','))
+      rows.push([buy,sl,riskPerShare,qty,totalRisk].join(','))
+      rows.push([])
+      rows.push(['Target','RewardPerShare','RewardTotal','RRR'].join(','))
+      targets.forEach(t => {
+        if (t === null || t === '') return
+        const tt = parseFloat(t)
+        const rewardPerShare = tt - buy
+        const rewardTotal = rewardPerShare * qty
+        const rrr = riskPerShare === 0 ? '' : (rewardPerShare / riskPerShare)
+        rows.push([tt,rewardPerShare,rewardTotal,rrr].join(','))
+      })
+      return rows.join('\n')
+    }
+
+    // events
+    el('calcBtn').addEventListener('click', calculate)
+    el('resetBtn').addEventListener('click', ()=>{
+      el('buyPrice').value = ''
+      el('stopLoss').value = ''
+      el('quantity').value = ''
+      el('t1').value = ''
+      el('t2').value = ''
+      el('t3').value = ''
+      el('t4').value = ''
+      el('t5').value = ''
+      el('results').innerHTML = ''
+    })
+
+    el('exportBtn').addEventListener('click', ()=>{
+      const csv = buildCSV()
+      const blob = new Blob([csv], {type: 'text/csv'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'risk_reward_export.csv'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    })
+
+    // live update on change
+    fields.forEach(id => el(id).addEventListener('input', ()=>{
+      try{ calculate() } catch(e){}
+    }))
+
+    // initial calculate
+    calculate()
+  </script>
+</body>
+</html>
